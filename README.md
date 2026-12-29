@@ -35,3 +35,87 @@
 
 16 位 RGB 母版在裁去重叠边后无损拼接，已逐像素核对。
 
+
+## 下载与还原
+
+在 [v1.0.0 发布页](https://github.com/zhangchuancheng/end-of-civilization/releases/tag/v1.0.0) 选择需要的文件。GitHub 自动生成的 Source code 压缩包只含源码和预览。
+
+| 文件 | 内容 |
+|---|---|
+| [Last-Light-Viewer.zip](https://github.com/zhangchuancheng/end-of-civilization/releases/download/v1.0.0/Last-Light-Viewer.zip) | 985 MB，含查看器和全套图块，解压即可离线浏览 |
+| [Last-Light.blend](https://github.com/zhangchuancheng/end-of-civilization/releases/download/v1.0.0/Last-Light.blend) | 238 MB，可编辑工程，两张纹理均已打包 |
+| `Last-Light-65536x32768.tif.001` 至 `.014` | 14 个分卷，合并后得到 7,391,582,780 字节的 16 位 BigTIFF |
+| [SHA256SUMS.txt](https://github.com/zhangchuancheng/end-of-civilization/releases/download/v1.0.0/SHA256SUMS.txt) | 工程、查看器压缩包与每个分卷的 SHA-256 |
+
+把 14 个分卷放在同一个文件夹，保留原文件名，另留 7.4 GB 以上空闲空间。请用支持 BigTIFF 的软件打开合并后的图像。只想欣赏画面时，使用查看器更方便。
+
+<details>
+<summary>Windows 下用 PowerShell 合并并校验</summary>
+
+在分卷所在目录执行下面的命令。脚本只新建文件，已有同名母版时会停止。
+
+```powershell
+& {
+    $name = 'Last-Light-65536x32768.tif'
+    $parts = 1..14 | ForEach-Object { Get-Item -LiteralPath ("{0}.{1:000}" -f $name, $_) -ErrorAction Stop }
+    if ($parts.Count -ne 14) { throw 'Missing parts' }
+    $out = [IO.File]::Open((Join-Path $PWD.Path $name), 'CreateNew', 'Write')
+    try {
+        foreach ($part in $parts) {
+            $stream = $part.OpenRead()
+            try { $stream.CopyTo($out) } finally { $stream.Dispose() }
+        }
+    } finally { $out.Dispose() }
+    if ((Get-FileHash -LiteralPath $name -Algorithm SHA256).Hash -ne '1dc929e8a76f4aacd16e6e71a4f9c80c1a73a4bf13067b488e3160d1c48e6549') {
+        throw 'Checksum mismatch'
+    }
+    'OK'
+}
+```
+
+</details>
+
+<details>
+<summary>macOS 或 Linux 下合并并校验</summary>
+
+在分卷所在目录运行。合并后比对[母版校验值](work/MASTER.sha256)。
+
+```sh
+(set -C && cat Last-Light-65536x32768.tif.0?? > Last-Light-65536x32768.tif) &&
+shasum -a 256 Last-Light-65536x32768.tif
+```
+
+</details>
+
+## 从源码重建
+
+工程默认按原始宽高的 6% 预览。使用 Blender 5.3.1 验证过，分区脚本采用 NVIDIA OptiX。请在新解压的源码目录中操作，保留原有的 `work` 目录。以下命令假设能在终端中直接运行 `blender` 和 `python`。
+
+<details>
+<summary>生成材质、重建几何并检查工程</summary>
+
+```sh
+python -m pip install numpy pillow
+python src/armor.py
+python src/sky.py
+blender -b --factory-startup --python-exit-code 1 -P src/main.py -- --build --save --size 65536 --samples 96
+blender -b --factory-startup "文明的尽头.blend" --python-exit-code 1 -P src/render.py
+```
+
+</details>
+
+<details>
+<summary>从下载的 Blender 文件渲染原始尺寸</summary>
+
+把下载的 `Last-Light.blend` 放在源码根目录。若使用自行重建的工程，把下方文件名换成 `文明的尽头.blend`。请预留充足空间，原始分区、裁切分区和母版在拼接期间会同时存在。脚本会跳过已经生成的分区和母版，切换场景时请使用新目录。
+
+```sh
+python -m pip install numpy pyvips pyvips-binary
+blender -b "Last-Light.blend" --python-exit-code 1 -P src/atlas.py -- --halo
+blender -b "Last-Light.blend" --python-exit-code 1 -P src/atlas.py -- --samples 80
+python -X utf8 src/check_sectors.py
+python src/print_room.py
+python src/print_room.py --final
+```
+
+</details>
