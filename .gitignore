@@ -1,0 +1,17 @@
+# Render assets and scratch files live outside the Git history.
+*.blend*
+*.tif
+*.tiff
+*.zip
+*.log
+__pycache__/
+*.pyc
+/tiles/
+/work/*
+!/work/preview.jpg
+!/work/probe-detail65.jpg
+!/work/train65.jpg
+!/work/port65.jpg
+!/work/cloud65.jpg
+!/work/convection65.jpg
+!/work/MASTER.sha256

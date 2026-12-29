@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>文明的尽头</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#f2f1ee;background:#000;overflow:hidden;user-select:none;font-family:"Microsoft YaHei UI","PingFang SC",sans-serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;outline:none;cursor:grab;-webkit-tap-highlight-color:transparent}
+canvas.panning{cursor:grabbing}
+footer{position:fixed;inset:auto 0 0;display:flex;align-items:center;justify-content:space-between;padding:0 max(16px,2vw) env(safe-area-inset-bottom);background:rgb(5 7 10/.79);transition:opacity .23s,transform .25s}
+h1{font:normal 16px "Songti SC","Microsoft YaHei Light","Microsoft YaHei",serif;letter-spacing:.22em;margin:0;white-space:nowrap;line-height:44px}
+nav,aside{display:flex;align-items:center;justify-content:center}
+nav{gap:clamp(10px,1.8vw,36px)}
+button{touch-action:manipulation;cursor:pointer;border:0;color:#dadad8;background:transparent;min-height:44px;min-width:38px;padding:0;display:grid;place-content:center;font:inherit;-webkit-tap-highlight-color:transparent}
+button:focus-visible{outline:1px solid #ecbb90;outline-offset:-3px}
+button:hover{color:#fff}
+button:disabled{opacity:.38;cursor:default}
+svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+nav button{font-size:13px;letter-spacing:.12em;position:relative}
+nav button[aria-pressed=true]{color:#ffc79c}
+nav button[aria-pressed=true]::after{content:"";width:21px;height:1px;position:absolute;bottom:6px;left:50%;transform:translate(-50%);background:currentColor}
+#ratio{font:14px "Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums;min-width:55px}
+#full{margin-left:12px}
+#reveal{position:fixed;bottom:env(safe-area-inset-bottom);right:max(16px,2vw);color:white;opacity:0;visibility:hidden;transform:rotate(180deg);transition:opacity .23s}
+body.quiet footer{transform:translateY(100%);opacity:0;visibility:hidden}
+body.quiet #reveal{visibility:visible;opacity:.45}
+body.quiet #reveal:hover{opacity:1}
+body.quiet.rest #reveal{opacity:0}
+body.quiet.rest canvas:not(.panning){cursor:none}
+#notice{position:fixed;top:16px;left:50%;transform:translateX(-50%);font-size:14px;line-height:1.6;padding:9px 15px;color:#ffe0ba;background:#101114ec;text-align:center}
+#notice:empty{display:none}
+@media(min-width:901px){nav{position:absolute;left:50%;transform:translateX(-50%)}}
+@media(max-width:900px){
+ footer{padding-inline:10px} h1{display:none} nav{flex:1;justify-content:space-evenly;gap:4px}aside{margin-left:12px} #full{margin-left:4px}
+}
+@media(max-width:560px){
+ footer{display:grid;grid-template-columns:auto 1fr;padding-inline:12px}
+ h1{display:block;font-size:14px;letter-spacing:.1em}
+ nav{grid-row:1;grid-column:1/-1;justify-content:space-around}
+ aside{margin:0;justify-content:end}
+}
+@media(max-width:360px){
+ nav{gap:0} nav button{letter-spacing:.03em;min-width:11vw}
+}
+@media(max-width:335px){h1{display:none}aside{grid-column:1/-1;justify-content:center}}
+@media(prefers-reduced-motion:reduce){footer,#reveal{transition:none}}
+[hidden]{display:none}
+</style>
+<canvas id="art" role="img" aria-label="文明的尽头。滚轮或双指缩放，拖动画面，双击放大，单击隐藏或显示控制栏。"></canvas>
+<footer>
+ <h1>文明的尽头</h1>
+ <nav aria-label="切换视角">
+  <button title="回到全景 (0)">全景</button>
+  <button title="环星港 (1)">环星港</button>
+  <button title="日珥 (2)">日珥</button>
+  <button title="断轨 (3)">断轨</button>
+  <button title="探测器 (4)">探测器</button>
+  <button title="星云 (5)">星云</button>
+  <button title="货列 (6)">货列</button>
+ </nav>
+ <aside aria-label="缩放与显示">
+  <button id="minus" title="缩小 (-)" aria-label="缩小"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+  <button id="ratio" title="原始像素 (R)" aria-label="按原始像素显示"></button>
+  <button id="plus" title="放大 (+)" aria-label="放大"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
+  <button id="full" title="全屏 (F)" aria-label="全屏"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg></button>
+  <button id="hide" title="隐藏控制栏 (H)，单击画面恢复" aria-label="隐藏控制栏"><svg viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></svg></button>
+ </aside>
+</footer>
+<button id="reveal" title="显示控制栏 (H)" aria-label="显示控制栏"><svg viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></svg></button>
+<div role="status" id="notice"></div>
+<script src="tiles/info.js"></script>
+<script>
+(()=>{
+"use strict";
+const id=s=>document.getElementById(s), c=id('art'),g=c.getContext('2d',{alpha:false}),
+      footer=document.querySelector('footer'),nav=[...document.querySelectorAll('nav button')],notice=id('notice');
+if(!window.ATLAS){notice.textContent='请将「放大看.html」与完整的 tiles 文件夹放在同一目录，再重新打开。';footer.hidden=true;return}
+const {width:W,height:H,tile:T,maxLevel:L}=window.ATLAS;
+// Coordinates are in source pixels. Level L uses one stored pixel per source pixel.
+const points=[
+  [.5,.5,1],[.272,.468,9],[.565,.42,11],[.765,.362,5.5],
+  [.777,.723,11],[.889,.205,4.65],[.2145,.805,17.5]
+];
+const clamp=(v,lo,hi)=>Math.min(hi,Math.max(lo,v));
+let w,h,d,fit,view={x:W/2,y:H/2,z:1},step=0,frame=0,tween=null;
+const pool=new Map(),loading=new Map(),broken=new Set();
+let wanted=[];
+function refresh(){if(!frame)frame=requestAnimationFrame(draw)}
+function start(){
+  while(loading.size<9&&wanted.length){
+    const key=wanted.shift();
+    if(pool.has(key)||loading.has(key)||broken.has(key))continue;
+    const im=new Image();
+    loading.set(key,im);
+    im.decoding="async";
+    im.onload=()=>{loading.delete(key);pool.set(key,im);refresh();start()};
+    im.onerror=()=>{loading.delete(key);broken.add(key);refresh();start()};
+    im.src='tiles/'+key+'.jpg';
+  }
+}
+function bound(v){
+  v.z=clamp(v.z,fit,Math.max(fit,4/d));
+  const bx=Math.min(W/2,w/(2*v.z)),by=Math.min(H/2,h/(2*v.z));
+  v.x=clamp(v.x,bx,W-bx);v.y=clamp(v.y,by,H-by);
+  return v;
+}
+function draw(now){
+  frame=0;
+  if(tween){
+    const {a,b,time,ms}=tween,t=clamp((now-time)/ms,0,1),f=t*t*(3-2*t);
+    const z=a.z*(b.z/a.z)**f,k=Math.abs(a.z-b.z)<1e-9?f:(1-a.z/z)/(1-a.z/b.z);
+    view=bound({x:a.x+(b.x-a.x)*k,y:a.y+(b.y-a.y)*k,z});
+    if(t<1)refresh();else tween=null;
+  }
+  const {x,y,z}=view,s=z*d,cx=c.width/2-s*x,cy=c.height/2-s*y;
+  const level=clamp(Math.ceil(L+Math.log2(s)-.001),0,L);
+  const maxX=Math.round(cx+W*s),maxY=Math.round(cy+H*s);
+  g.fillStyle='#000';g.fillRect(0,0,c.width,c.height);
+  // Draw available parent tiles first. Reuse their pixels until finer tiles finish decoding.
+  wanted=[];
+  let misses=0,need=[],under=[],visible=0;
+  for(let n=0;n<=level;n++){
+    const span=T*2**(L-n),stride=s*span;
+    const left=Math.max(0,Math.floor(-cx/stride)),right=Math.min(Math.ceil(W/span),Math.ceil((c.width-cx)/stride));
+    const top=Math.max(0,Math.floor(-cy/stride)),bottom=Math.min(Math.ceil(H/span),Math.ceil((c.height-cy)/stride));
+    for(let j=top;j<bottom;j++)for(let i=left;i<right;i++){
+      const key=n+'/'+i+'_'+j,im=pool.get(key);
+      if(n===level)visible++;
+      if(!im){
+        if(broken.has(key)){if(n===level)misses++;continue}
+        if(n===0)wanted.push(key);
+        else if(n===level)need.push([key,(i+.5-x/span)**2+(j+.5-y/span)**2]);
+        else if(n===level-1)under.push(key);
+        continue;
+      }
+      pool.delete(key);pool.set(key,im);
+      const x0=Math.round(cx+i*stride),x1=Math.min(maxX,Math.round(cx+(i+1)*stride)),
+            y0=Math.round(cy+j*stride),y1=Math.min(maxY,Math.round(cy+(j+1)*stride));
+      if(x1>x0&&y1>y0)g.drawImage(im,x0,y0,x1-x0,y1-y0);
+    }
+  }
+  need.sort((a,b)=>a[1]-b[1]);
+  wanted.push(...need.map(p=>p[0]),...under);
+  start();
+  const budget=Math.max(88,Math.ceil(visible*1.8)+18);
+  while(pool.size>budget)pool.delete(pool.keys().next().value);
+  const msg=misses?'部分区域缺少高清图块，请检查 tiles 文件夹。':'';
+  if(notice.textContent!==msg)notice.textContent=msg;
+  id('ratio').textContent=(s<.1?(s*100).toFixed(1):Math.round(s*100))+'%';
+  id('minus').disabled=z<=fit*1.00001;id('plus').disabled=s>=3.9999;
+  if(id('minus').disabled&&!tween)step=0;
+  nav.forEach((b,i)=>b.setAttribute('aria-pressed',String(step===i)));
+}
+function go(target,i=-1,ms=300){
+  step=i;
+  const b=bound(target);
+  if(!ms||matchMedia('(prefers-reduced-motion: reduce)').matches){tween=null;view=b}
+  else tween={a:{...view},b,time:performance.now(),ms};
+  refresh();
+}
+function jump(i,ms=520){
+  const [a,b,m]=points[i];
+  go({x:a*W,y:b*H,z:i?Math.max(fit,Math.min(w,h*2.12)/W*m):fit},i,ms);
+}
+function size(){
+  const prev=fit;
+  w=innerWidth;
+  // Use the full frame whenever the controls fit in the lower letterbox.
+  const room=innerHeight-footer.offsetHeight;
+  h=document.body.classList.contains('quiet')||room+2>=(innerHeight+w*H/W)/2 ? innerHeight : Math.max(1,room);
+  c.style.height=h+'px';
+  d=Math.min(devicePixelRatio||1,Math.sqrt(26e6/(w*h)));
+  c.width=Math.round(w*d);c.height=Math.round(h*d);
+  fit=Math.min(w/W,h/H);
+  if(!prev||step>=0)jump(Math.max(0,step),0);
+  else go({...view},-1,0);
+}
+function zoom(f,x=w/2,y=h/2,ms=200){
+  const a=view,z=bound({...a,z:a.z*f}).z;
+  go({x:a.x+(x-w/2)*(1/a.z-1/z),y:a.y+(y-h/2)*(1/a.z-1/z),z},-1,ms);
+}
+function wake(){
+  document.body.classList.remove('rest');
+  clearTimeout(wake.timer);
+  wake.timer=setTimeout(()=>document.body.classList.add('rest'),2100);
+}
+function controls(){
+  wake();document.body.classList.toggle('quiet');size();
+}
+async function fullscreen(){
+  try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}
+  catch{ id('full').hidden=true }
+}
+document.addEventListener('fullscreenchange',()=>{
+  const active=!!document.fullscreenElement;
+  id('full').title=active?'退出全屏 (F)':'全屏 (F)';
+  id('full').setAttribute('aria-label',active?'退出全屏':'全屏');
+  id('full').querySelector('path').setAttribute('d',active?'M9 4v5H4m16 0h-5V4m0 16v-5h5M4 15h5v5':'M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5');
+});
+if(!document.fullscreenEnabled)id('full').hidden=true;
+nav.forEach((b,i)=>b.onclick=()=>jump(i));
+id('hide').onclick=id('reveal').onclick=controls;
+id('full').onclick=fullscreen;
+id('minus').onclick=()=>zoom(.5);
+id('plus').onclick=()=>zoom(2);
+id('ratio').onclick=()=>zoom(1/(view.z*d));
+document.addEventListener('pointermove',wake,{passive:true});
+window.addEventListener('resize',size);
+c.addEventListener('wheel',ev=>{
+  ev.preventDefault();
+  const delta=ev.deltaY*(ev.deltaMode===1?18:ev.deltaMode===2?300:1);
+  zoom(Math.exp(clamp(-delta*(ev.ctrlKey ? .009 : .002),-.72,.72)),ev.clientX,ev.clientY,0);
+},{passive:false});
+const touches=new Map();
+let drag=null,tap=null,clickTime=0;
+function gesture(){
+  const [a,b]=touches.values();
+  return b?{x:(a.x+b.x)/2,y:(a.y+b.y)/2,dist:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))}:{...a,dist:1};
+}
+function anchor(){
+  drag=touches.size?{...gesture(),v:{...view}}:null;
+  c.classList.toggle('panning',!!drag);
+}
+c.onpointerdown=e=>{
+  if(e.button!==0)return;
+  clearTimeout(clickTime);tween=null;
+  c.setPointerCapture(e.pointerId);
+  touches.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  anchor();
+  tap=touches.size===1?{x:e.clientX,y:e.clientY,time:performance.now()}:null;
+};
+c.onpointermove=e=>{
+  if(!touches.has(e.pointerId))return;
+  touches.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  const pos=gesture(),a=drag.v;
+  if(tap&&Math.hypot(tap.x-pos.x,tap.y-pos.y)<4)return;
+  tap=null;
+  const z=bound({...a,z:a.z*pos.dist/drag.dist}).z;
+  go({x:a.x+(drag.x-w/2)/a.z-(pos.x-w/2)/z,y:a.y+(drag.y-h/2)/a.z-(pos.y-h/2)/z,z},-1,0);
+};
+let last=null;
+c.onpointerup=c.onpointercancel=c.onlostpointercapture=e=>{
+  if(!touches.delete(e.pointerId))return;
+  anchor();
+  if(tap&&e.type==='pointerup'&&performance.now()-tap.time<500){
+    if(last&&tap.time-last.time<310&&Math.hypot(tap.x-last.x,tap.y-last.y)<32){
+      if(view.z*d>=3.99)jump(0);else zoom(e.shiftKey ? .4 : 2.5,tap.x,tap.y,270);
+      last=null;
+    }else{last=tap;clickTime=setTimeout(()=>{last=null;controls()},310)}
+  }else last=null;
+  tap=null;
+};
+document.addEventListener('keydown',e=>{
+  if(e.altKey||e.ctrlKey||e.metaKey)return;
+  const key=e.key.toLowerCase(),arrows={arrowup:[0,-1],arrowdown:[0,1],arrowleft:[-1,0],arrowright:[1,0]};
+  if(key in arrows){
+    const [i,j]=arrows[key];
+    go({x:view.x+i*w*.14/view.z,y:view.y+j*h*.14/view.z,z:view.z},-1,0);
+  }else if(/^[0-6]$/.test(key)){
+    if(nav.includes(document.activeElement))nav[+key].focus({preventScroll:true});
+    jump(+key);
+  }else if(key==='f')fullscreen();
+  else if(key==='h')controls();
+  else if(key==='r')id('ratio').click();
+  else if(key==='+'||key==='=')zoom(2);
+  else if(key==='-'||key==='_')zoom(.5);
+  else if(key==='home')jump(0);
+  else if(key==='escape'&&document.body.classList.contains('quiet'))controls();
+  else return;
+  e.preventDefault();
+});
+size();
+})();
+</script>
+</html>
+
