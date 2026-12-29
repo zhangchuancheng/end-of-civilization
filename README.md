@@ -6,7 +6,7 @@
 
 **65,536 × 32,768**　·　21.47 亿像素　·　Blender 5.3.1　·　Cycles
 
-[查看作品文件与下载说明](https://github.com/zhangchuancheng/end-of-civilization/releases)　·　[浏览建模与渲染源码](src/)
+**[在线放大看](https://zhangchuancheng.github.io/end-of-civilization/)**　·　[查看作品文件与下载说明](https://github.com/zhangchuancheng/end-of-civilization/releases)　·　[浏览建模与渲染源码](src/)
 
 ## 画面中的细节
 
