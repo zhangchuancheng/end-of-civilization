@@ -1,0 +1,44 @@
+name: Publish Last Light viewer
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Verify the released offline viewer and extract the site
+        env:
+          ARCHIVE: https://github.com/zhangchuancheng/end-of-civilization/releases/download/v1.0.0/Last-Light-Viewer.zip
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --retry 3 --output viewer.zip "$ARCHIVE"
+          echo "8c48390cf7100640a7c4d2857bff4af349f75e011a4dce815fdb0847dd4eff28  viewer.zip" | sha256sum --check
+          unzip -q viewer.zip 'tiles/*' -d site
+          unzip -p viewer.zip '*.html' > site/index.html
+          test -s site/index.html
+          test -s site/tiles/info.js
+          test "$(find site/tiles -name '*.jpg' | wc -l)" -eq 10923
+      - name: Pack the site
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: site
+  deploy:
+    needs: prepare
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
